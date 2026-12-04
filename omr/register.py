@@ -257,6 +257,34 @@ def lattice_match_score(warped: np.ndarray, tpl: Template, cfg: Config) -> float
     return _probe(ring_mask(warped), warped, tpl, cfg)
 
 
+def _ring_mask_grey(warped: np.ndarray) -> np.ndarray:
+    """``ring_mask`` measured on darkness instead of print colour."""
+    g = warped if warped.ndim == 2 else cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY)
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
+    thin = cv2.morphologyEx(cv2.bitwise_not(g), cv2.MORPH_TOPHAT, k)
+    strong = float(np.percentile(thin, 99.5))
+    cut = int(min(18.0, max(8.0, 0.45 * strong)))
+    _, m = cv2.threshold(thin, cut, 255, cv2.THRESH_BINARY)
+    return m
+
+
+def outline_mask(warped: np.ndarray, tpl: Template, cfg: Config) -> np.ndarray:
+    """The printed bubble outlines, used to lock each block of the grid on.
+
+    Crisp colour scans use the colour mask exactly as before. On a phone-app
+    or low-resolution scan the outlines come out grey and the colour mask is
+    nearly empty; the grid lock then wandered by up to a third of a bubble
+    and real marks read as blank. There the darkness mask is used instead,
+    whichever of the two actually finds the bubble lattice.
+    """
+    m = ring_mask(warped)
+    s = _probe(m, warped, tpl, cfg)
+    if s >= 0.85:
+        return m
+    g = _ring_mask_grey(warped)
+    return g if _probe(g, warped, tpl, cfg) > s else m
+
+
 def _lattice_match_grey(warped: np.ndarray, tpl: Template, cfg: Config) -> float:
     g = warped if warped.ndim == 2 else cv2.cvtColor(warped, cv2.COLOR_BGR2GRAY)
     mask = cv2.adaptiveThreshold(

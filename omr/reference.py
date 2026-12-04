@@ -44,7 +44,7 @@ import numpy as np
 
 from .config import Config
 from .preprocess import binarise, normalise, pen_channel, ring_mask
-from .register import register_sheet
+from .register import outline_mask, register_sheet
 from .score import grid_fills, refine_offsets
 from .template import Template
 
@@ -174,15 +174,15 @@ class Reference:
 
 
 # ------------------------------------------------------------------ helpers
-def print_mask_of(warped: np.ndarray) -> np.ndarray:
+def print_mask_of(warped: np.ndarray, tpl: Template, cfg: Config) -> np.ndarray:
     """Thin-structure mask used to lock the grid onto the printed bubbles."""
-    return ring_mask(warped)
+    return outline_mask(warped, tpl, cfg)
 
 
 def raw_fills(warped: np.ndarray, tpl: Template, cfg: Config):
     """Uncorrected fills for one registered sheet, at its own refined grid."""
     ink = binarise(normalise(pen_channel(warped, cfg), cfg), cfg)
-    offs = refine_offsets(print_mask_of(warped), tpl, cfg)
+    offs = refine_offsets(print_mask_of(warped, tpl, cfg), tpl, cfg)
     roll = grid_fills(ink, tpl.roll, cfg, offs.roll)
     blocks = [grid_fills(ink, g, cfg, offs.block(i))
               for i, g in enumerate(tpl.question_blocks)]

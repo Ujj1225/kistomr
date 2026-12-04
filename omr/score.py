@@ -45,6 +45,13 @@ class QuestionResult:
     def over_marked(self) -> bool:
         return self.status == MULTI
 
+    @property
+    def best_guess(self) -> int | None:
+        """For an unclear mark: the darkest bubble, the most likely answer."""
+        if self.status != AMBIGUOUS or not self.fills:
+            return None
+        return int(max(range(len(self.fills)), key=lambda i: self.fills[i]))
+
 
 @dataclass
 class RollResult:
@@ -351,6 +358,16 @@ def score_sheet(reading: SheetReading, key: list[int | None], cfg: Config) -> Sc
         elif q.status == BLANK:
             blank += 1
             marks += cfg.marks_blank
+        elif q.status == AMBIGUOUS and cfg.guess_unclear and q.best_guess is not None:
+            # Scored as the darkest bubble; still listed in flagged_questions
+            # so the report names it for checking.
+            ambiguous += 1
+            if q.best_guess == k:
+                correct += 1
+                marks += cfg.marks_correct
+            elif k is not None:
+                incorrect += 1
+                marks += cfg.marks_incorrect
         elif q.status == AMBIGUOUS:
             ambiguous += 1
             marks += cfg.marks_blank

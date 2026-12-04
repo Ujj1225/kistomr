@@ -214,6 +214,12 @@ class ResultWriter:
                     answers=rec.get("Answers", ""),
                     digest=rec.get("Digest", ""),
                 ))
+        # The "check these questions" remark is not a CSV column; on a resumed
+        # run it is recovered from Notes so the Excel still shows it.
+        tag = "Unclear mark, please check:"
+        for r in self.rows:
+            if not r.remark and tag in r.notes:
+                r.remark = r.notes[r.notes.index(tag):].split("; ")[0]
         # A roster supplied on the resuming run must also name the sheets that
         # were scored before it existed - and fill in the program and college
         # for rows written before those columns did, so a resumed run does not
@@ -555,8 +561,7 @@ class ResultWriter:
                 elif kind == "qset":
                     vals.append(r.qset)
                 else:
-                    vals.append((r.remark if r.status != "OK" else "")
-                                or self.REMARKS.get(r.status, r.status))
+                    vals.append(r.remark or self.REMARKS.get(r.status, r.status))
             ws.append(vals)
         style_header(ws, len(spec))
         for i, (_, w, _) in enumerate(spec, start=1):
@@ -582,6 +587,8 @@ class ResultWriter:
                 cell["remarks"].fill = warn_fill
                 if "marks" in cell:
                     cell["marks"].fill = warn_fill
+            elif r.remark:
+                cell["remarks"].fill = warn_fill
 
     def _results_sheet_classic(self, ws, style_header, centre, warn_fill,
                                bad_fill):

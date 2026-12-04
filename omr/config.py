@@ -135,6 +135,12 @@ class Config:
     # fainter one (an erasure, a stray touch) is AMBIGUOUS instead and goes
     # to a human - never silently zeroed.
     multi_min_fill: float | None = None
+    # When set, an unclear answer mark (AMBIGUOUS) is not sent to review: it
+    # is scored as the darkest bubble in the question, and the Remarks column
+    # names the question so it can be checked. An unreadable symbol number
+    # still sends the sheet to review - a wrong number gives the mark to the
+    # wrong person.
+    guess_unclear: bool = False
 
     def save(self, path: Path) -> None:
         Path(path).write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")

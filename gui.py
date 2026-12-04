@@ -696,6 +696,16 @@ class OMRApp(tk.Tk):
             messagebox.showerror(APP_NAME, "The master answer sheet could not be "
                                  "aligned.\n\n" + "\n".join(info.get("warnings", [])))
             return
+        guessed = info.get("guessed") or []
+        if guessed and not messagebox.askyesno(
+                APP_NAME, "On the master sheet these question(s) are not clearly "
+                "marked. The darkest bubble was taken:\n\n"
+                + ", ".join(f"Q{n} = {a}" for n, a in guessed)
+                + "\n\nUse these answers?\n\nYes - use them.\n"
+                "No - stop, so the master sheet can be fixed or the key typed "
+                "into Excel."):
+            self._set_key_status("Answer key not used.", BAD)
+            return
         if key.missing:
             reading = info.get("reading")
             status = ({q.index + 1: q.status for q in reading.questions}

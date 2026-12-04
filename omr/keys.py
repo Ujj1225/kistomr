@@ -109,7 +109,9 @@ class AnswerKey:
     @classmethod
     def from_reading(cls, reading: SheetReading, cfg: Config, source: str = "") -> "AnswerKey":
         """Build a key from a master sheet. Only cleanly-read bubbles count."""
-        answers = [q.choice if q.status == OK else None for q in reading.questions]
+        answers = [q.choice if q.status == OK
+                   else (q.best_guess if getattr(cfg, "guess_unclear", False) else None)
+                   for q in reading.questions]
         return cls(
             answers,
             source=source,

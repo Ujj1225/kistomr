@@ -45,6 +45,10 @@ def kist_config() -> Config:
     # The handwriting model was trained on the Purbanchal name boxes; the
     # KIST name row is laid out differently. Keep the crop, skip the read.
     cfg.read_name = False
+    # The user (2026-12-04): give one result for every sheet; note unclear
+    # questions in the report instead of sending the sheet to review. Only an
+    # unclear symbol number goes to review.
+    cfg.guess_unclear = True
     return cfg
 
 

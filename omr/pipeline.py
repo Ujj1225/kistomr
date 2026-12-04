@@ -26,7 +26,7 @@ from .keys import AnswerKey
 from .loader import Page, iter_pages, iter_sample, probe_source
 from .preprocess import binarise, is_colour, normalise, pen_channel, ring_mask
 from .reference import Reference, SelfBaseline, from_pages as reference_from_pages
-from .register import register_sheet
+from .register import outline_mask, register_sheet
 from .report import MISMATCH, ResultRow, ResultWriter, strip_key
 from .roster import Roster
 from .score import ScoredSheet, read_sheet, score_sheet
@@ -106,7 +106,7 @@ def prepare_sheet(img: np.ndarray, tpl: Template, cfg: Config,
     reg = register_sheet(img, tpl, cfg, reference)
     chan = pen_channel(reg.warped, cfg)
     ink = binarise(normalise(chan, cfg), cfg)
-    return reg, ink, ring_mask(reg.warped)
+    return reg, ink, outline_mask(reg.warped, tpl, cfg)
 
 
 def calibrate_reference(source: Path, tpl: Template, cfg: Config,
@@ -158,6 +158,13 @@ def read_master_key(source: Path, tpl: Template, cfg: Config,
             return None, info
         reading = read_sheet(ink, print_mask, tpl, cfg, ref)
         key = AnswerKey.from_reading(reading, cfg, source=page.name)
+        info["guessed"] = [(q.index + 1, "ABCD"[q.best_guess])
+                           for q in reading.questions
+                           if cfg.guess_unclear and q.best_guess is not None]
+        if info["guessed"]:
+            info["warnings"].append(
+                "Master sheet - unclear mark(s), taken as the darkest bubble: "
+                + ", ".join(f"Q{n} = {a}" for n, a in info["guessed"]))
         info["reading"] = reading
         info["warped"] = reg.warped
         if out_dir is not None:
@@ -433,13 +440,16 @@ def _unclashed(writer: ResultWriter, name: str, source: Path) -> str:
     return cand
 
 
-def _answer_string(reading) -> str:
-    """One character per question: A-D, '-' blank, '*' multi, '?' unclear."""
+def _answer_string(reading, cfg_guess: bool = False) -> str:
+    """One character per question: A-D, '-' blank, '*' multi, '?' unclear
+    (a-d in lower case: unclear, scored as that bubble)."""
     labels = "ABCD"
     out = []
     for q in reading.questions:
         if q.status == "OK" and q.choice is not None:
             out.append(labels[q.choice])
+        elif q.best_guess is not None and cfg_guess:
+            out.append(labels[q.best_guess].lower())   # lower case = unclear, best reading
         else:
             out.append({"BLANK": "-", "MULTI": "*"}.get(q.status, "?"))
     return "".join(out)
@@ -577,12 +587,20 @@ def _process_one(page: Page, key: AnswerKey, tpl: Template, cfg: Config,
         if reading.roll.value is None:
             bad = [i + 1 for i, st in enumerate(reading.roll.statuses) if st != "OK"]
             reasons.append(f"symbol number unreadable in column(s) {bad}")
-        if scored.ambiguous:
+        check_note = ""
+        if scored.ambiguous and cfg.guess_unclear:
+            labels = "ABCD"
+            by_q = {q.index: q for q in reading.questions}
+            parts = [f"Q{i + 1} (read as {labels[by_q[i].best_guess]})"
+                     for i in scored.flagged_questions
+                     if by_q[i].best_guess is not None]
+            check_note = "Unclear mark, please check: " + ", ".join(parts)
+        elif scored.ambiguous:
             reasons.append(f"{scored.ambiguous} ambiguous mark(s) - a human must decide")
         if scored.multi:
             reasons.append(f"{scored.multi} over-marked question(s), scored 0 by rule R4")
 
-        needs_human = (bool(scored.ambiguous)
+        needs_human = ((bool(scored.ambiguous) and not cfg.guess_unclear)
                        or (cfg.review_on_multi and scored.multi)
                        or print_note.startswith("symbol number is on the "
                                                 "candidate list"))
@@ -594,7 +612,8 @@ def _process_one(page: Page, key: AnswerKey, tpl: Template, cfg: Config,
             status = ST_REVIEW
         elif needs_human and cfg.review_on_any_flag:
             status = ST_REVIEW
-        elif len(scored.flagged_questions) > cfg.max_flags_before_review:
+        elif (len(scored.flagged_questions) > cfg.max_flags_before_review
+              and not cfg.guess_unclear):
             status = ST_REVIEW
         else:
             status = ST_OK
@@ -611,11 +630,14 @@ def _process_one(page: Page, key: AnswerKey, tpl: Template, cfg: Config,
             registration=reg.method, confidence=reg.score,
             notes="; ".join(notes + ([set_problem] if set_problem else [])),
             qset=set_letter or "",
-            answers=_answer_string(reading),
+            answers=_answer_string(reading, cfg.guess_unclear),
             digest=page.digest,
         )
         if status != ST_OK and reasons:
             row.remark = "; ".join(reasons)
+        if check_note:
+            row.remark = "; ".join(x for x in (row.remark, check_note) if x)
+            row.notes = "; ".join(x for x in (row.notes, check_note) if x)
 
         if cfg.read_name or cfg.save_name_strips:
             if cfg.save_name_strips:
