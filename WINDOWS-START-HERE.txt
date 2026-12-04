@@ -1,0 +1,108 @@
+==============================================================
+  KISTOMR  -  Windows setup
+==============================================================
+
+WHAT THIS IS
+  Marks multiple-choice OMR answer sheets and writes an Excel
+  report: roll/symbol number, name, marks (you choose which).
+
+  You give it three things:
+    1. the student list   - an Excel file
+    2. the answer key     - typed into Excel (or a filled master sheet)
+    3. the scanned sheets - one folder
+
+
+SETUP  -  do this once
+--------------------------------------------------------------
+  1. Install Python 3.11 or newer:
+         https://www.python.org/downloads/
+
+     IMPORTANT: on the first setup screen, tick
+         [x] Add Python to PATH
+     before clicking Install.
+
+  2. Unzip this folder somewhere permanent, e.g. C:\KISTOMR
+
+  3. Double-click:  build_exe.bat
+     It downloads what it needs and builds the program.
+     Takes a few minutes and needs internet.
+
+  4. When it finishes you have:   dist\KISTOMR.exe
+     That one file is the whole program. Copy it anywhere.
+     The PC you copy it to needs nothing installed.
+
+  5. To open it like normal software:
+       - copy KISTOMR.exe to  C:\KISTOMR\
+       - right-click it > Show more options > Send to >
+         Desktop (create shortcut)
+       - right-click it > Pin to Start  (Start menu)
+     The first time, Windows may say "Windows protected
+     your PC": click  More info  >  Run anyway.
+
+
+USING IT
+--------------------------------------------------------------
+  Double-click KISTOMR.exe.
+
+  Step 1  Student list (optional) - choose the Excel file.
+          Skip it and the report is just Roll No. + Marks.
+          Click "Sample list" for a ready file in the right
+          format:  row 1 = headings  Roll No. | Name
+                   then one student per row, e.g.
+                           00101   | Example Student
+          (Symbol No. / Roll Number etc. also work as the
+          heading.) Check the two drop-downs show the right
+          columns. With a list, a roll number that is not on
+          it - or is on two sheets - is flagged for checking.
+
+  Step 2  Answer key - click "Make a blank answer key", save
+          it, type the answer (A/B/C/D) next to 1., 2., 3. ...
+          and save. Then click "From Excel" and choose it.
+          (A key typed as  1. A  2. B  ... down one column
+          also works.) Every question must be there exactly
+          once, or it refuses. For a 50-question exam fill
+          1-50 and leave the rest empty.
+
+  Step 3  Pick the folder holding the scanned answer sheets.
+
+  Step 4  Choose the report columns and press Start marking.
+
+  Output lands in the results folder:
+      final_results.xlsx        <- the report (first sheet)
+      needs_manual_review.csv   <- the sheets a person must check
+      annotated_scans\          <- every sheet, marked up
+
+
+MORE THAN ONE FOLDER, OR A RUN THAT STOPPED
+--------------------------------------------------------------
+  Keep the same "Save results in" folder and press Start
+  marking again. The app asks:
+      Yes - ADD to the report (sheets already marked are
+            skipped - nothing is marked twice)
+      No  - start a NEW report (the old one is kept in a
+            backup folder)
+
+  Duplicates:
+    - the same sheet scanned twice (same roll number, same
+      answers) is shown ONCE; the extra copy is listed in
+      the "Copies (counted once)" tab
+    - two DIFFERENT sheets with the same roll number are
+      both shown and flagged for checking
+
+
+SCANNER
+--------------------------------------------------------------
+  Colour, 300 DPI, JPEG or PDF. Auto-deskew and auto-crop OFF.
+
+
+BEFORE YOU TRUST IT ON A WHOLE EXAM
+--------------------------------------------------------------
+  Scan 20-30 real sheets first, mark them by hand too, and
+  compare with the report and the images in annotated_scans\.
+
+  The marking scheme by default:
+      correct        = +1
+      wrong          =  0   (change in Settings for negative marking)
+      blank          =  0
+      double-marked  =  0   (two bubbles in one question = wrong)
+==============================================================

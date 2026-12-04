@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+# never commit exam data
+*.csv
+*.json
+omr_output/

@@ -1,0 +1,46 @@
+# Builds KISTOMR.exe on a Windows runner, so you never need Python
+# on any Windows machine yourself.
+#
+# Push this repository to GitHub, open the Actions tab, wait for the run
+# to finish, then download the "KISTOMR-windows" artifact.
+name: Build Windows executable
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Sanity check the package
+        run: python -c "import omr.pipeline, omr.rules, cli, gui; print('imports ok')"
+
+      - name: Build executable
+        run: pyinstaller omrscanner.spec --noconfirm
+
+      - name: Smoke-test the executable
+        shell: pwsh
+        run: |
+          # Windowed exe: PowerShell would not wait for it, so wait explicitly.
+          $p = Start-Process -FilePath .\dist\KISTOMR.exe -ArgumentList "rules" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "KISTOMR.exe rules exited with $($p.ExitCode)" }
+          "exe ok"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KISTOMR-windows
+          path: dist/KISTOMR.exe
+          retention-days: 90

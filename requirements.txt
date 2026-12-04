@@ -1,0 +1,22 @@
+# Core image processing
+opencv-python-headless>=4.8.0   # use opencv-python instead if you want cv2 GUI windows
+numpy>=1.24
+
+# Excel export
+openpyxl>=3.1
+
+# Old-style .xls student lists
+xlrd>=2.0
+
+# PDF input - self-contained, no external binaries needed
+pymupdf>=1.24
+
+# Optional fallback PDF reader (needs the separate poppler binaries)
+pdf2image>=1.16
+pillow>=10.0
+
+# Building the standalone Windows .exe
+pyinstaller>=6.0
+
+# Tkinter is NOT installed with pip. It ships with Python on Windows.
+# On Kali/Debian: sudo apt install python3-tk
