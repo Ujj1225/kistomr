@@ -34,6 +34,7 @@ class Registration:
     method: str                 # fiducial | fiducial180 | orb | contour | none
     rotation: int               # degrees applied before warping
     ok: bool
+    thresh: int = 100           # corner-square darkness cut that found the fiducials
 
     @property
     def failed(self) -> bool:
@@ -41,7 +42,8 @@ class Registration:
 
 
 # ---------------------------------------------------------------- fiducials
-def find_fiducial_candidates(img: np.ndarray, cfg: Config) -> list[tuple[float, float, float]]:
+def find_fiducial_candidates(img: np.ndarray, cfg: Config, thresh: int = 100
+                             ) -> list[tuple[float, float, float]]:
     """Locate solid, genuinely *circular* dark discs. Returns (x, y, area).
 
     Circularity (4*pi*A / P^2) is the discriminator that matters here: the
@@ -49,7 +51,7 @@ def find_fiducial_candidates(img: np.ndarray, cfg: Config) -> list[tuple[float, 
     further out than the fiducials, so a naive corner-extreme search picks them
     instead. A disc scores ~1.0, a square ~0.79, a timing bar lower still.
     """
-    m = dark_mask(img)
+    m = dark_mask(img, thresh)
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     area_img = img.shape[0] * img.shape[1]
@@ -173,7 +175,7 @@ def select_corner_quad(cands, img_shape, tpl=None, cfg=None):
     return h[0] if h else None
 
 
-def _match_fiducials(rough: np.ndarray, tpl: Template, cfg: Config
+def _match_fiducials(rough: np.ndarray, tpl: Template, cfg: Config, thresh: int = 100
                      ) -> np.ndarray | None:
     """Find the four discs sitting at the expected fiducial spots.
 
@@ -182,7 +184,7 @@ def _match_fiducials(rough: np.ndarray, tpl: Template, cfg: Config
     the search radius of a fiducial position (nearest bubble is ~147 px away
     in the canonical frame, the radius used here is 66 px).
     """
-    cands = find_fiducial_candidates(rough, cfg)
+    cands = find_fiducial_candidates(rough, cfg, thresh)
     if len(cands) < 4:
         return None
     pts = np.array([[c[0], c[1]] for c in cands], np.float32)
@@ -201,8 +203,8 @@ def _match_fiducials(rough: np.ndarray, tpl: Template, cfg: Config
     return np.array(found, np.float32)
 
 
-def _refined_warp(img: np.ndarray, quad: np.ndarray, tpl: Template, cfg: Config
-                  ) -> tuple[np.ndarray, bool]:
+def _refined_warp(img: np.ndarray, quad: np.ndarray, tpl: Template, cfg: Config,
+                  thresh: int = 100) -> tuple[np.ndarray, bool]:
     """Rough-warp by ``quad``, then snap onto the true fiducials.
 
     Returns (warped, refined) where ``refined`` says whether the second,
@@ -214,7 +216,7 @@ def _refined_warp(img: np.ndarray, quad: np.ndarray, tpl: Template, cfg: Config
         img, H1, (cfg.warp_width, cfg.warp_height), flags=cv2.INTER_CUBIC,
         borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255))
 
-    fid = _match_fiducials(rough, tpl, cfg)
+    fid = _match_fiducials(rough, tpl, cfg, thresh)
     if fid is None:
         return rough, False
     H2 = cv2.getPerspectiveTransform(fid, dst)
@@ -368,14 +370,37 @@ def register_sheet(
     """
     img = _upright(img)
     best: Registration | None = None
+    # Best fiducial-locked result per orientation, for the 180-degree decision.
+    locked: dict[int, Registration] = {}
 
-    for rot, rimg in ((0, img), (180, cv2.rotate(img, cv2.ROTATE_180))):
-        cands = find_fiducial_candidates(rimg, cfg)
+    # The KIST corner squares are printed blue, not black: on a phone-app scan
+    # they measure ~92 grey against the default cut of 100, so a slightly
+    # lighter or smaller scan loses them. Retry with lighter cuts, only when
+    # no corner rectangle was locked at the darker one. Every candidate still
+    # has to pass size, shape, solidity, the rectangle test and the lattice.
+    passes = [(t, r, ri) for t in (100, 135, 165)
+              for r, ri in ((0, img), (180, cv2.rotate(img, cv2.ROTATE_180)))]
+    for thresh, rot, rimg in passes:
+        if locked and thresh != 100 and thresh > min(r.thresh for r in locked.values()):
+            break
+        cands = find_fiducial_candidates(rimg, cfg, thresh)
         hyps = quad_hypotheses(cands, rimg.shape[:2], tpl, cfg, k=10)
         for quad in hyps:
-            warped, refined = _refined_warp(rimg, quad, tpl, cfg)
+            warped, refined = _refined_warp(rimg, quad, tpl, cfg, thresh)
             s = lattice_match_score(warped, tpl, cfg)
-            if not refined:
+            if refined and s >= 0.85:
+                return Registration(warped, s, "fiducial" if rot == 0 else "fiducial180",
+                                    rot, True)  # crisp scan: confident, fiducial-locked
+            if refined:
+                # Phone "scanner" apps and low-resolution scans flatten the
+                # thin bubble outlines to grey: the blue-minus-red colour
+                # signal drops to ~7 against ~30 on a crisp scan, and a
+                # correctly aligned sheet scored 0.15. Measured on brightness
+                # instead, the same sheet scores 1.00 upright and 0.72 upside
+                # down. The fiducials already pin the position, so this check
+                # only has to confirm the lattice and the orientation.
+                s = max(s, _lattice_match_grey(warped, tpl, cfg))
+            else:
                 s *= 0.80          # unverified: usable only as a last resort
             method = "fiducial" if rot == 0 else "fiducial180"
             if not refined:
@@ -383,8 +408,23 @@ def register_sheet(
             cand = Registration(warped, s, method, rot, s >= cfg.min_registration_score)
             if best is None or s > best.score:
                 best = cand
-            if refined and s >= 0.85:
-                return cand                    # confident and fiducial-locked
+            cand.thresh = thresh
+            if refined and (rot not in locked or s > locked[rot].score):
+                locked[rot] = cand
+
+    if locked:
+        # Both orientations were measured. Accept the winner only when it
+        # clearly beats the other way round: a faded scan must never be read
+        # upside down because neither orientation scored well.
+        win = max(locked.values(), key=lambda r: r.score)
+        other = locked.get(180 - win.rotation)
+        margin = win.score - (other.score if other is not None else 0.0)
+        if win.score >= 0.85 and margin >= 0.15:
+            return win
+        if other is not None and margin < 0.15:
+            win.method += "-orientation-unclear"
+            win.ok = False
+            return win
 
     if best is not None and best.score >= 0.85:
         return best
