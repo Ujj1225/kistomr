@@ -130,6 +130,11 @@ class Config:
     # review time on, so these are shown to a human. The score is NOT changed
     # automatically - the sheet is put in front of someone who decides.
     review_on_multi: bool = True
+    # When set, a question counts as over-marked (R4, scores 0) only if at
+    # least two bubbles are filled to this level. A clear mark beside a
+    # fainter one (an erasure, a stray touch) is AMBIGUOUS instead and goes
+    # to a human - never silently zeroed.
+    multi_min_fill: float | None = None
 
     def save(self, path: Path) -> None:
         Path(path).write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")

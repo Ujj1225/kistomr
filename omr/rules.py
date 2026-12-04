@@ -101,6 +101,10 @@ def classify(fills: np.ndarray, cfg: Config) -> tuple[int | None, str, float]:
 
     # R4: over-marked -> rejected, no guessing.
     if n_filled > 1:
+        min_fill = getattr(cfg, "multi_min_fill", None)
+        if min_fill is not None and second < min_fill:
+            # One clear mark and a weaker one: not two answers for certain.
+            return None, AMBIGUOUS, margin
         return None, MULTI, margin
 
     # R3: exactly one bubble more than half filled -> accepted outright.

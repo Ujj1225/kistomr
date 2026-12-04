@@ -104,7 +104,14 @@ def ring_mask(img: np.ndarray) -> np.ndarray:
     pm = print_channel(img)
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
     thin = cv2.morphologyEx(pm, cv2.MORPH_TOPHAT, k)
-    _, m = cv2.threshold(thin, 18, 255, cv2.THRESH_BINARY)
+    # The cut of 18 suits a crisp scan (ring strokes reach ~40-50 above the
+    # paper). A soft or slightly blurred scan prints the same rings at 20-25,
+    # and a fixed 18 then loses most of them, so a correctly aligned sheet
+    # fails verification. Scale the cut to this scan's strongest strokes;
+    # never above 18 (crisp scans unchanged), never below 8 (noise).
+    strong = float(np.percentile(thin, 99.5))
+    cut = int(min(18.0, max(8.0, 0.45 * strong)))
+    _, m = cv2.threshold(thin, cut, 255, cv2.THRESH_BINARY)
     return m
 
 

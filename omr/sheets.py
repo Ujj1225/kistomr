@@ -38,6 +38,10 @@ def kist_config() -> Config:
     # does not send the sheet to review. A dark mark next to a faint one is
     # not this case: that is AMBIGUOUS and still goes to a human.
     cfg.review_on_multi = False
+    # Measured: real pen marks read at full fill (1.00), both bubbles of a
+    # real double mark too; faint strays and erasures 0.30-0.63. Only two
+    # clearly filled bubbles count as a double mark.
+    cfg.multi_min_fill = 0.85
     # The handwriting model was trained on the Purbanchal name boxes; the
     # KIST name row is laid out differently. Keep the crop, skip the read.
     cfg.read_name = False
