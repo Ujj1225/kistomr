@@ -10,6 +10,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -44,3 +47,12 @@ jobs:
           name: KISTOMR-windows
           path: dist/KISTOMR.exe
           retention-days: 90
+
+      # Put the new exe straight onto the download page (release v1.0), so
+      # the download link never changes.
+      - name: Update the download page
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload v1.0 dist/KISTOMR.exe --clobber --repo ${{ github.repository }}
